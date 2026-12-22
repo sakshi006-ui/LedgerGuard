@@ -164,4 +164,7 @@ export function getAllAccountBalances() {
   `).all();
 }
 
+// Ensure schema and seed data are initialized before any module runs top-level db.prepare()
+initDb();
+
 export default db;
