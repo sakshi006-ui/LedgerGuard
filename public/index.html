@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LedgerGuard — Settlement &amp; Outbox Engine</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen antialiased">
+  <!-- Top Bar -->
+  <header class="border-b border-slate-800 bg-slate-900/80 backdrop-blur sticky top-0 z-20">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-emerald-500/15 border border-emerald-500/40 flex items-center justify-center text-emerald-400 font-bold">
+          LG
+        </div>
+        <div>
+          <h1 class="text-lg font-semibold tracking-tight text-white">
+            LedgerGuard — Settlement &amp; Outbox Engine
+          </h1>
+          <p class="text-xs text-slate-400">Double-Entry Ledger • Idempotent API • HMAC Transactional Outbox</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3 flex-wrap">
+        <span id="integrity-badge" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+          <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+          Balanced: Total Debits == Total Credits
+        </span>
+
+        <button
+          id="toggle-partner-btn"
+          type="button"
+          class="px-3.5 py-1.5 rounded-lg text-xs font-semibold border transition cursor-pointer bg-emerald-600/20 text-emerald-300 border-emerald-500/40 hover:bg-emerald-600/30"
+        >
+          Partner Bank: ONLINE 200
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <!-- Account Cards -->
+    <section>
+      <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-3">
+        Derived Account Balances (Integer Paise → INR)
+      </h2>
+      <div id="accounts-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <!-- Populated by app.js -->
+      </div>
+    </section>
+
+    <!-- Transfer & Idempotency Tester Panel -->
+    <section class="bg-slate-900 border border-slate-800 rounded-xl p-5">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+        <div>
+          <h2 class="text-base font-semibold text-white">Transfer &amp; Idempotency Tester</h2>
+          <p class="text-xs text-slate-400">
+            Executes atomic DEBIT + CREDIT rows and enqueues an HMAC-SHA256 webhook in the same SQLite transaction.
+          </p>
+        </div>
+        <div id="transfer-feedback" class="hidden text-xs font-medium px-3 py-1.5 rounded-lg"></div>
+      </div>
+
+      <form id="transfer-form" class="grid grid-cols-1 md:grid-cols-5 gap-4 items-end">
+        <div>
+          <label for="from-account" class="block text-xs font-medium text-slate-300 mb-1">From Account</label>
+          <select id="from-account" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500"></select>
+        </div>
+
+        <div>
+          <label for="to-account" class="block text-xs font-medium text-slate-300 mb-1">To Account</label>
+          <select id="to-account" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500"></select>
+        </div>
+
+        <div>
+          <label for="amount-inr" class="block text-xs font-medium text-slate-300 mb-1">Amount (₹)</label>
+          <input
+            id="amount-inr"
+            type="number"
+            min="1"
+            step="0.01"
+            value="1500"
+            required
+            class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500"
+          />
+        </div>
+
+        <div class="md:col-span-2">
+          <div class="flex items-center justify-between mb-1">
+            <label for="idempotency-key" class="block text-xs font-medium text-slate-300">Idempotency-Key</label>
+            <button id="new-key-btn" type="button" class="text-[11px] text-emerald-400 hover:text-emerald-300 cursor-pointer">
+              Generate New Key
+            </button>
+          </div>
+          <input
+            id="idempotency-key"
+            type="text"
+            required
+            class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs font-mono text-slate-200 focus:outline-none focus:border-emerald-500"
+          />
+        </div>
+
+        <div class="md:col-span-5 flex flex-wrap gap-3 pt-1">
+          <button
+            id="send-transfer-btn"
+            type="submit"
+            class="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold transition cursor-pointer"
+          >
+            Send Transfer
+          </button>
+
+          <button
+            id="retry-transfer-btn"
+            type="button"
+            class="px-4 py-2 rounded-lg bg-amber-600/20 hover:bg-amber-600/30 text-amber-300 border border-amber-500/40 text-sm font-semibold transition cursor-pointer"
+          >
+            Simulate Network Retry (Send Same Key Again)
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Live Outbox & Dead-Letter Queue (DLQ) Table -->
+    <section class="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
+        <div>
+          <h2 class="text-base font-semibold text-white">Live Webhook Outbox &amp; Dead-Letter Queue (DLQ)</h2>
+          <p class="text-xs text-slate-400">Polls every 2s • Exponential backoff (2s → 6s → 18s) • Moves to DEAD_LETTER after 3 failures</p>
+        </div>
+        <span id="outbox-count" class="text-xs text-slate-400 font-mono">0 events</span>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs">
+          <thead class="bg-slate-950/60 text-slate-400 uppercase tracking-wider">
+            <tr>
+              <th class="px-4 py-3">Transaction ID</th>
+              <th class="px-4 py-3">Attempts</th>
+              <th class="px-4 py-3">Status</th>
+              <th class="px-4 py-3">HMAC-SHA256</th>
+              <th class="px-4 py-3">Last Error / Next Retry</th>
+              <th class="px-4 py-3 text-right">Action</th>
+            </tr>
+          </thead>
+          <tbody id="outbox-tbody" class="divide-y divide-slate-800/80">
+            <!-- Populated by app.js -->
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Double-Entry Audit Ledger Table -->
+    <section class="bg-slate-900 border border-slate-800 rounded-xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
+        <div>
+          <h2 class="text-base font-semibold text-white">Double-Entry Audit Ledger</h2>
+          <p class="text-xs text-slate-400">Append-only immutable journal rows (balances are derived via SUM)</p>
+        </div>
+        <span id="ledger-count" class="text-xs text-slate-400 font-mono">0 entries</span>
+      </div>
+      <div class="overflow-x-auto max-h-96 overflow-y-auto">
+        <table class="w-full text-left text-xs">
+          <thead class="bg-slate-950/60 text-slate-400 uppercase tracking-wider sticky top-0">
+            <tr>
+              <th class="px-4 py-3">Transaction ID</th>
+              <th class="px-4 py-3">Account</th>
+              <th class="px-4 py-3">Type</th>
+              <th class="px-4 py-3 text-right">Amount (₹)</th>
+              <th class="px-4 py-3">Timestamp</th>
+            </tr>
+          </thead>
+          <tbody id="ledger-tbody" class="divide-y divide-slate-800/80">
+            <!-- Populated by app.js -->
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>

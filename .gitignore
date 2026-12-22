@@ -1,0 +1,5 @@
+node_modules/
+ledgerguard.db
+ledgerguard.db-shm
+ledgerguard.db-wal
+.DS_Store

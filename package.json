@@ -1,0 +1,14 @@
+{
+  "name": "ledgerguard",
+  "version": "1.0.0",
+  "description": "Double-Entry Payment Settlement & Webhook Retry Engine",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "better-sqlite3": "^11.10.0",
+    "express": "^4.22.3"
+  }
+}
